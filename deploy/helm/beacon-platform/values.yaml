@@ -1,0 +1,42 @@
+nameOverride: ""
+fullnameOverride: "beacon"
+
+api:
+  replicaCount: 2
+  image:
+    repository: beacon-api
+    tag: latest
+    pullPolicy: IfNotPresent
+  service:
+    port: 3000
+  resources:
+    requests: { cpu: 100m, memory: 128Mi }
+    limits: { cpu: 500m, memory: 512Mi }
+  secretName: beacon-api-secrets
+
+web:
+  replicaCount: 2
+  image:
+    repository: beacon-web
+    tag: latest
+    pullPolicy: IfNotPresent
+  service:
+    port: 8080
+  resources:
+    requests: { cpu: 50m, memory: 64Mi }
+    limits: { cpu: 250m, memory: 256Mi }
+
+ingress:
+  enabled: false
+  className: nginx
+  host: beacon.local
+  annotations: {}
+
+serviceAccount:
+  create: true
+  name: ""
+
+podAnnotations: {}
+nodeSelector: {}
+tolerations: []
+affinity: {}

@@ -1,0 +1,13 @@
+AGENTS.md
+SPECS.md
+node_modules
+infrastructure
+.env
+.env.*
+!.env.example
+.terraform/
+*.tfstate
+*.tfstate.*
+web/node_modules/
+web/dist/
+app/node_modules/

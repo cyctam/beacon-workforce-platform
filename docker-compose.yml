@@ -1,0 +1,69 @@
+name: beacon-platform
+
+services:
+  beacon-api:
+    build: ./app
+    image: beacon-api:local
+    environment:
+      NODE_ENV: development
+      PORT: 3000
+      DB_HOST: mysql
+      DB_PORT: 3306
+      DB_USER: ${DB_USER:-beacon}
+      DB_PASSWORD: ${DB_PASSWORD:-beacon_local_only}
+      DB_NAME: ${DB_NAME:-beacon}
+    depends_on:
+      mysql:
+        condition: service_healthy
+    ports: ["3000:3000"]
+    restart: unless-stopped
+    networks: [beacon]
+  web:
+    build: ./web
+    image: beacon-web:local
+    depends_on: [beacon-api]
+    ports: ["8080:8080"]
+    restart: unless-stopped
+    networks: [beacon]
+  mysql:
+    image: mysql:8.4
+    environment:
+      MYSQL_DATABASE: ${DB_NAME:-beacon}
+      MYSQL_USER: ${DB_USER:-beacon}
+      MYSQL_PASSWORD: ${DB_PASSWORD:-beacon_local_only}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-root_local_only}
+    volumes: [mysql-data:/var/lib/mysql]
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-uroot", "-p$${MYSQL_ROOT_PASSWORD}"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    restart: unless-stopped
+    networks: [beacon]
+  prometheus:
+    image: prom/prometheus:v2.55.1
+    command: ["--config.file=/etc/prometheus/prometheus.yml", "--storage.tsdb.path=/prometheus"]
+    volumes: ["./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro"]
+    ports: ["9090:9090"]
+    depends_on: [beacon-api]
+    networks: [beacon]
+  grafana:
+    image: grafana/grafana:11.4.0
+    environment:
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_USER:-admin}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_PASSWORD:-change-me-local}
+    volumes:
+      - grafana-storage:/var/lib/grafana
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./grafana/dashboards:/etc/grafana/provisioning/dashboards:ro
+    ports: ["3001:3000"]
+    depends_on: [prometheus]
+    networks: [beacon]
+
+volumes:
+  mysql-data:
+  grafana-storage:
+
+networks:
+  beacon:
+    driver: bridge

@@ -1,0 +1,414 @@
+openapi: "3.1.0"
+info:
+  title: Employee Directory API
+  description: |
+    CRUD API for managing employees at Ichiban Confection.
+
+    Base URLs:
+    - Local: `http://localhost:3000`
+    - Production: `https://<eb-environment>.elasticbeanstalk.com`
+
+    Authentication is not required for this POC.
+  version: "1.0.0"
+  contact:
+    name: Ichiban Confection
+
+servers:
+  - url: http://localhost:3000
+    description: Local development
+  - url: https://api.ichiban-confection.example.com
+    description: Production (placeholder)
+
+tags:
+  - name: Employees
+    description: Employee CRUD operations
+  - name: Health
+    description: Health check and metrics
+
+paths:
+  /health:
+    get:
+      tags: [Health]
+      summary: Health check
+      operationId: healthCheck
+      responses:
+        "200":
+          description: Service is healthy
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthResponse"
+              example:
+                status: "ok"
+                timestamp: "2026-07-07T12:00:00.000Z"
+
+  /metrics:
+    get:
+      tags: [Health]
+      summary: Prometheus metrics
+      description: Exposes application metrics in Prometheus text format.
+      operationId: getMetrics
+      responses:
+        "200":
+          description: Metrics in Prometheus format
+          content:
+            text/plain:
+              schema:
+                type: string
+              example: |
+                # HELP http_request_duration_seconds Duration of HTTP requests in seconds
+                # TYPE http_request_duration_seconds histogram
+                http_request_duration_seconds_bucket{le="0.01",method="GET",route="/employees",status="200"} 42
+
+  /employees:
+    get:
+      tags: [Employees]
+      summary: List all employees
+      operationId: listEmployees
+      responses:
+        "200":
+          description: A list of employees
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Employee"
+              example:
+                data:
+                  - id: 1
+                    firstName: "Tanaka"
+                    lastName: "Yuki"
+                    email: "yuki.tanaka@ichiban.example.com"
+                    position: "Pastry Chef"
+                    department: "Kitchen"
+                    salary: 450000
+                    hireDate: "2024-04-01"
+                    createdAt: "2026-07-07T12:00:00.000Z"
+                    updatedAt: "2026-07-07T12:00:00.000Z"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  /employee:
+    post:
+      tags: [Employees]
+      summary: Create a new employee
+      operationId: createEmployee
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateEmployeeRequest"
+            examples:
+              full:
+                summary: Full employee record
+                value:
+                  firstName: "Tanaka"
+                  lastName: "Yuki"
+                  email: "yuki.tanaka@ichiban.example.com"
+                  position: "Pastry Chef"
+                  department: "Kitchen"
+                  salary: 450000
+                  hireDate: "2024-04-01"
+              minimal:
+                summary: Minimal required fields
+                value:
+                  firstName: "Sato"
+                  lastName: "Kenji"
+                  email: "kenji.sato@ichiban.example.com"
+      responses:
+        "201":
+          description: Employee created
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: "#/components/schemas/Employee"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "409":
+          description: Email already exists
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                error: "Employee with this email already exists"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  /employees/{id}:
+    get:
+      tags: [Employees]
+      summary: Get an employee by ID
+      operationId: getEmployee
+      parameters:
+        - $ref: "#/components/parameters/EmployeeId"
+      responses:
+        "200":
+          description: Employee details
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: "#/components/schemas/Employee"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  /employee/{id}:
+    put:
+      tags: [Employees]
+      summary: Update an employee
+      operationId: updateEmployee
+      parameters:
+        - $ref: "#/components/parameters/EmployeeId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateEmployeeRequest"
+            examples:
+              partial:
+                summary: Partial update
+                value:
+                  position: "Head Pastry Chef"
+                  salary: 550000
+              full:
+                summary: Full update
+                value:
+                  firstName: "Tanaka"
+                  lastName: "Yuki"
+                  email: "yuki.tanaka@ichiban.example.com"
+                  position: "Head Pastry Chef"
+                  department: "Kitchen"
+                  salary: 550000
+                  hireDate: "2024-04-01"
+      responses:
+        "200":
+          description: Employee updated
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: "#/components/schemas/Employee"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: Email already exists (conflict with another employee)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                error: "Employee with this email already exists"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+    delete:
+      tags: [Employees]
+      summary: Delete an employee
+      operationId: deleteEmployee
+      parameters:
+        - $ref: "#/components/parameters/EmployeeId"
+      responses:
+        "200":
+          description: Employee deleted
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+              example:
+                message: "Employee deleted successfully"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+components:
+  parameters:
+    EmployeeId:
+      name: id
+      in: path
+      required: true
+      description: Numeric employee ID
+      schema:
+        type: integer
+        minimum: 1
+
+  schemas:
+    Employee:
+      type: object
+      properties:
+        id:
+          type: integer
+          description: Unique employee identifier
+        firstName:
+          type: string
+          description: Employee first name
+        lastName:
+          type: string
+          description: Employee last name
+        email:
+          type: string
+          format: email
+          description: Unique email address
+        position:
+          type: string
+          nullable: true
+          description: Job title
+        department:
+          type: string
+          nullable: true
+          description: Department name
+        salary:
+          type: number
+          nullable: true
+          description: Annual salary
+        hireDate:
+          type: string
+          format: date
+          nullable: true
+          description: Date of hire (YYYY-MM-DD)
+        createdAt:
+          type: string
+          format: date-time
+          description: Record creation timestamp
+        updatedAt:
+          type: string
+          format: date-time
+          description: Last update timestamp
+
+    CreateEmployeeRequest:
+      type: object
+      required:
+        - firstName
+        - lastName
+        - email
+      properties:
+        firstName:
+          type: string
+          minLength: 1
+          maxLength: 100
+          description: Employee first name
+        lastName:
+          type: string
+          minLength: 1
+          maxLength: 100
+          description: Employee last name
+        email:
+          type: string
+          format: email
+          maxLength: 255
+          description: Must be unique across all employees
+        position:
+          type: string
+          maxLength: 100
+        department:
+          type: string
+          maxLength: 100
+        salary:
+          type: number
+          minimum: 0
+        hireDate:
+          type: string
+          format: date
+
+    UpdateEmployeeRequest:
+      type: object
+      minProperties: 1
+      properties:
+        firstName:
+          type: string
+          minLength: 1
+          maxLength: 100
+        lastName:
+          type: string
+          minLength: 1
+          maxLength: 100
+        email:
+          type: string
+          format: email
+          maxLength: 255
+        position:
+          type: string
+          maxLength: 100
+        department:
+          type: string
+          maxLength: 100
+        salary:
+          type: number
+          minimum: 0
+        hireDate:
+          type: string
+          format: date
+
+    HealthResponse:
+      type: object
+      properties:
+        status:
+          type: string
+          enum: ["ok"]
+        timestamp:
+          type: string
+          format: date-time
+
+    ErrorResponse:
+      type: object
+      properties:
+        error:
+          type: string
+          description: Human-readable error message
+
+  responses:
+    BadRequest:
+      description: Invalid request body
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+          examples:
+            missingFields:
+              summary: Missing required fields
+              value:
+                error: "Missing required fields"
+                required: ["firstName", "lastName", "email"]
+            emptyBody:
+              summary: Empty body on update
+              value:
+                error: "Request body must not be empty"
+
+    NotFound:
+      description: Employee not found
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+          example:
+            error: "Employee not found"
+
+    InternalError:
+      description: Internal server error
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+          example:
+            error: "Failed to fetch employees"

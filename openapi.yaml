@@ -2,7 +2,7 @@ openapi: "3.1.0"
 info:
   title: Employee Directory API
   description: |
-    CRUD API for managing employees at Ichiban Confection.
+    CRUD API for managing employees at Beacon Confection.
 
     Base URLs:
     - Local: `http://localhost:3000`

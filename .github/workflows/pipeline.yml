@@ -1,4 +1,3 @@
-
 name: Beacon Platform CI/CD
 
 on:
@@ -60,32 +59,39 @@ jobs:
     needs: verify
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
 
+    permissions:
+      contents: read
+      packages: write
+
     steps:
       - name: Checkout repository
         uses: actions/checkout@v5
 
       - name: Login to GitHub Container Registry
-        run: |
-          echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io \
-            -u "${{ github.actor }}" \
-            --password-stdin
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
 
       - name: Build and publish API image
-        run: |
-          OWNER=$(echo "${{ github.repository_owner }}" | tr '[:upper:]' '[:lower:]')
-          IMAGE="ghcr.io/$OWNER/beacon-api"
-
-          docker build -t "$IMAGE:${GITHUB_SHA::7}" ./app
-          docker tag "$IMAGE:${GITHUB_SHA::7}" "$IMAGE:latest"
-          docker push "$IMAGE:${GITHUB_SHA::7}"
-          docker push "$IMAGE:latest"
+        uses: docker/build-push-action@v6
+        with:
+          context: ./app
+          push: true
+          tags: |
+            ghcr.io/cyctam/beacon-api:${{ github.sha }}
+            ghcr.io/cyctam/beacon-api:latest
+          labels: |
+            org.opencontainers.image.source=https://github.com/cyctam/beacon-workforce-platform
 
       - name: Build and publish Web image
-        run: |
-          OWNER=$(echo "${{ github.repository_owner }}" | tr '[:upper:]' '[:lower:]')
-          IMAGE="ghcr.io/$OWNER/beacon-web"
-
-          docker build -t "$IMAGE:${GITHUB_SHA::7}" ./web
-          docker tag "$IMAGE:${GITHUB_SHA::7}" "$IMAGE:latest"
-          docker push "$IMAGE:${GITHUB_SHA::7}"
-          docker push "$IMAGE:latest"
+        uses: docker/build-push-action@v6
+        with:
+          context: ./web
+          push: true
+          tags: |
+            ghcr.io/cyctam/beacon-web:${{ github.sha }}
+            ghcr.io/cyctam/beacon-web:latest
+          labels: |
+            org.opencontainers.image.source=https://github.com/cyctam/beacon-workforce-platform

@@ -1,90 +1,97 @@
 name: Beacon Platform CI/CD
 
 on:
-  pull_request:
-    branches: [main]
   push:
+    branches: [main]
+  pull_request:
     branches: [main]
   workflow_dispatch:
 
 permissions:
   contents: read
-  id-token: write
+  packages: write
 
 env:
   NODE_VERSION: "22"
+  REGISTRY: ghcr.io
 
 jobs:
   verify:
     name: Verify application
     runs-on: ubuntu-latest
+
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - name: Checkout repository
+        uses: actions/checkout@v5
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v5
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: npm
-          cache-dependency-path: |
-            app/package-lock.json
+          cache-dependency-path: app/package-lock.json
+
       - name: Install API dependencies
         working-directory: app
         run: npm ci
+
       - name: Test API
         working-directory: app
         run: npm test
+
       - name: Install web dependencies
         working-directory: web
         run: npm install
+
       - name: Build web
         working-directory: web
         run: npm run build
-      - name: Validate Helm chart
-        run: |
-          curl -fsSL https://raw.githubusercontent.com/helm/helm/main/scripts/get-helm-3 | bash
-          helm lint deploy/helm/beacon-platform
 
-  publish-and-deploy:
-    name: Build, publish and deploy to Kubernetes
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
-    needs: verify
+      - name: Setup Helm
+        uses: azure/setup-helm@v4
+
+      - name: Validate Helm chart
+        run: helm lint deploy/helm/beacon-platform
+
+  publish:
+    name: Build and publish containers
     runs-on: ubuntu-latest
-    environment: production
+    needs: verify
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+
+    permissions:
+      contents: read
+      packages: write
+
     steps:
-      - uses: actions/checkout@v4
-      - name: Configure AWS credentials
-        uses: aws-actions/configure-aws-credentials@v4
+      - name: Checkout repository
+        uses: actions/checkout@v5
+
+      - name: Login to GitHub Container Registry
+        uses: docker/login-action@v3
         with:
-          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
-          aws-region: ${{ vars.AWS_REGION || 'ap-southeast-2' }}
-          role-session-name: beacon-github-actions
-      - uses: aws-actions/amazon-ecr-login@v2
-        id: ecr
-      - name: Build and push API image
-        env:
-          REGISTRY: ${{ steps.ecr.outputs.registry }}
-          REPOSITORY: ${{ vars.ECR_API_REPOSITORY || 'beacon-dev-api' }}
-        run: |
-          IMAGE="$REGISTRY/$REPOSITORY:${GITHUB_SHA::7}"
-          docker build -t "$IMAGE" ./app
-          docker push "$IMAGE"
-          echo "API_IMAGE=$IMAGE" >> "$GITHUB_ENV"
-      - name: Build and push web image
-        env:
-          REGISTRY: ${{ steps.ecr.outputs.registry }}
-          REPOSITORY: ${{ vars.ECR_WEB_REPOSITORY || 'beacon-dev-web' }}
-        run: |
-          IMAGE="$REGISTRY/$REPOSITORY:${GITHUB_SHA::7}"
-          docker build -t "$IMAGE" ./web
-          docker push "$IMAGE"
-          echo "WEB_IMAGE=$IMAGE" >> "$GITHUB_ENV"
-      - name: Configure kubectl
-        run: aws eks update-kubeconfig --region "${{ vars.AWS_REGION || 'ap-southeast-2' }}" --name "${{ vars.EKS_CLUSTER_NAME || 'beacon-dev-eks' }}"
-      - name: Deploy with Helm
-        run: |
-          helm upgrade --install beacon-platform deploy/helm/beacon-platform \
-            --namespace beacon --create-namespace \
-            --set api.image.repository="${API_IMAGE%:*}" \
-            --set api.image.tag="${API_IMAGE##*:}" \
-            --set web.image.repository="${WEB_IMAGE%:*}" \
-            --set web.image.tag="${WEB_IMAGE##*:}" \
-            --wait --timeout 5m
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+
+      - name: Build and publish API image
+        uses: docker/build-push-action@v6
+        with:
+          context: ./app
+          push: true
+          tags: |
+            ghcr.io/cyctam/beacon-api:${{ github.sha }}
+            ghcr.io/cyctam/beacon-api:latest
+          labels: |
+            org.opencontainers.image.source=https://github.com/cyctam/beacon-workforce-platform
+
+      - name: Build and publish Web image
+        uses: docker/build-push-action@v6
+        with:
+          context: ./web
+          push: true
+          tags: |
+            ghcr.io/cyctam/beacon-web:${{ github.sha }}
+            ghcr.io/cyctam/beacon-web:latest
+          labels: |
+            org.opencontainers.image.source=https://github.com/cyctam/beacon-workforce-platform
